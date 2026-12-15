@@ -1,6 +1,7 @@
 package com.backend.devflow.services;
 
 import com.backend.devflow.dtos.WorkspaceMemberDto;
+import com.backend.devflow.exception.ExceptionHelper;
 import com.backend.devflow.mapper.WorkspaceMemberMapper;
 import com.backend.devflow.models.User;
 import com.backend.devflow.models.Workspace;
@@ -11,8 +12,7 @@ import com.backend.devflow.repository.WorkspaceMemberRepository;
 import com.backend.devflow.repository.WorkspaceRepository;
 import com.backend.devflow.request.UpdateWorkspaceMemberRequest;
 import jakarta.validation.constraints.NotNull;
-import org.apache.kafka.common.errors.ResourceNotFoundException;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,20 +25,24 @@ public class WorkspaceMemberService {
     private final WorkspaceRepository workspaceRepository;
     private final UserRepository userRepository;
     private final WorkspaceMemberMapper workspaceMemberMapper;
+    private final WorkspaceAccessPolicy workspaceAccessPolicy;
 
     public WorkspaceMemberService(WorkspaceMemberRepository workspaceMemberRepository,
-            WorkspaceRepository workspaceRepository,
-            UserRepository userRepository,
-            WorkspaceMemberMapper workspaceMemberMapper) {
+                                  WorkspaceRepository workspaceRepository,
+                                  UserRepository userRepository,
+                                  WorkspaceMemberMapper workspaceMemberMapper,
+                                  WorkspaceAccessPolicy workspaceAccessPolicy) {
         this.workspaceMemberRepository = workspaceMemberRepository;
         this.workspaceRepository = workspaceRepository;
         this.userRepository = userRepository;
         this.workspaceMemberMapper = workspaceMemberMapper;
+        this.workspaceAccessPolicy = workspaceAccessPolicy;
     }
 
-    public List<WorkspaceMemberDto> getMembers(UUID workspaceId) {
+    public List<WorkspaceMemberDto> getMembers(UUID workspaceId, UserDetails currentUser) {
+        workspaceAccessPolicy.require(workspaceId, currentUser, List.of());
         Workspace workspace = workspaceRepository.findByPublicId(workspaceId)
-            .orElseThrow(() -> new ResourceNotFoundException("Workspace not found"));
+            .orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("Workspace not found", null));
 
         List<WorkspaceMember> members = workspaceMemberRepository.findByWorkspaceId(workspace.getId());
 
@@ -48,15 +52,15 @@ public class WorkspaceMemberService {
 
     @Transactional
     public WorkspaceMemberDto updateMemberRole(UUID workspaceId, UUID targetUserPublicId, User actor, UpdateWorkspaceMemberRequest request) {
-        User targetUser = userRepository.findByPublicId(targetUserPublicId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        Workspace workspace = workspaceRepository.findByPublicId(workspaceId).orElseThrow(() -> new ResourceNotFoundException("Workspace not found"));
+        User targetUser = userRepository.findByPublicId(targetUserPublicId).orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("User not found", null));
+        Workspace workspace = workspaceRepository.findByPublicId(workspaceId).orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("Workspace not found", null));
 
         WorkspaceMember actorMember = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspace.getId(), actor.getId())
-            .orElseThrow(() -> new ResourceNotFoundException("actor member not found"));
+            .orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("actor member not found", null));
             
             
         WorkspaceMember targetMember = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspace.getId(), targetUser.getId())
-        .orElseThrow(() -> new ResourceNotFoundException("target member not found"));
+        .orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("target member not found", null));
         
         validateRoleUpdate(actorMember, targetMember, request.getRoleName());
         applyRoleUpdate(targetMember, request.getRoleName());
@@ -72,28 +76,28 @@ public class WorkspaceMemberService {
     private void validateRoleUpdate(WorkspaceMember actorMember, WorkspaceMember targetMember, @NotNull WorkspaceRole roleName) {
         // only OWNER can change roles
         if (actorMember.getRoleName() != WorkspaceRole.OWNER) {
-            throw new AccessDeniedException("Only workspace owner can change role");
+            ExceptionHelper.FORBIDDEN.throwCustomException("Only workspace owner can change role", null);
         }
 
         // Cannot change OWNER's role here
         if (targetMember.getRoleName() == WorkspaceRole.OWNER) {
-            throw  new AccessDeniedException("Cannot change the owner role");
+            ExceptionHelper.FORBIDDEN.throwCustomException("Cannot change the owner role", null);
         }
 
         // OWNER role has separate operation
         if (roleName == WorkspaceRole.OWNER) {
-            throw  new AccessDeniedException("User transfer ownership instead");
+            ExceptionHelper.FORBIDDEN.throwCustomException("User transfer ownership instead", null);
         }
     }
 
     @Transactional
     public void removeMember(UUID workspaceId, UUID targetUserPublicId, User currentUser) {
-        User targetUser = userRepository.findByPublicId(targetUserPublicId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        Workspace workspace = workspaceRepository.findByPublicId(workspaceId).orElseThrow(() -> new ResourceNotFoundException("Workspace not found"));
+        User targetUser = userRepository.findByPublicId(targetUserPublicId).orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("User not found", null));
+        Workspace workspace = workspaceRepository.findByPublicId(workspaceId).orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("Workspace not found", null));
         WorkspaceMember actorMember = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspace.getId(), currentUser.getId())
-            .orElseThrow(() -> new ResourceNotFoundException("actor member not found"));
+            .orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("actor member not found", null));
         WorkspaceMember targetMember = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspace.getId(), targetUser.getId())
-            .orElseThrow(() -> new ResourceNotFoundException("target member not found"));
+            .orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("target member not found", null));
         validateRemoveMember(actorMember, targetMember);
         removeMemberData(targetMember);
         workspaceMemberRepository.save(targetMember);
@@ -104,22 +108,22 @@ public class WorkspaceMemberService {
         WorkspaceRole targetRole = targetMember.getRoleName();
         // MEMBER cannot remove anyone
         if (actorRole == WorkspaceRole.MEMBER) {
-            throw new AccessDeniedException("Only workspace owner or admin can remove members");
+            ExceptionHelper.FORBIDDEN.throwCustomException("Only workspace owner or admin can remove members", null);
         }
         // Cannot remove workspace owner
         if (targetRole == WorkspaceRole.OWNER) {
-            throw new  AccessDeniedException("Cannot remove the workspace owner");
+            ExceptionHelper.FORBIDDEN.throwCustomException("Cannot remove the workspace owner", null);
         }
 
         // ADMIN cannot remove another ADMIN
         if (actorRole == WorkspaceRole.ADMIN &&
             targetRole == WorkspaceRole.ADMIN) {
-            throw new AccessDeniedException("Only workspace owner can remove an admin");
+            ExceptionHelper.FORBIDDEN.throwCustomException("Only workspace owner can remove an admin", null);
         }
 
         // Cannot use this endpoint to remove yourself
         if (actorMember.getId().equals(targetMember.getId())) {
-            throw new AccessDeniedException("Use leave workspace instead");
+            ExceptionHelper.FORBIDDEN.throwCustomException("Use leave workspace instead", null);
         }
     }
 

@@ -25,7 +25,7 @@ public class WorkspaceMemberController extends BaseController implements IWorksp
 
     @Override
     public List<WorkspaceMemberDto> getMembers(UUID workspaceId) {
-        return workspaceMemberService.getMembers(workspaceId);
+        return workspaceMemberService.getMembers(workspaceId, getCurrentUser());
     }
 
     @Override

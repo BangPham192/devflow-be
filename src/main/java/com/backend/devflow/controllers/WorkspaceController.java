@@ -1,8 +1,11 @@
 package com.backend.devflow.controllers;
 
 import com.backend.devflow.dtos.WorkspaceDto;
+import com.backend.devflow.dtos.WorkspaceInvitationDto;
 import com.backend.devflow.http.PageRequestCustom;
 import com.backend.devflow.interfaces.IWorkspaceController;
+import com.backend.devflow.request.AcceptInvitationRequest;
+import com.backend.devflow.request.InvitationCreateRequest;
 import com.backend.devflow.request.WorkspaceCreateRequest;
 import com.backend.devflow.request.WorkspaceUpdateRequest;
 import com.backend.devflow.services.WorkspaceService;
@@ -37,7 +40,7 @@ public class WorkspaceController extends BaseController implements IWorkspaceCon
 
     @Override
     public WorkspaceDto getWorkspace(UUID id) {
-        return workspaceService.getWorkspaceByPublicId(id);
+        return workspaceService.getWorkspaceByPublicId(id, getCurrentUser());
     }
 
     @Override
@@ -48,7 +51,7 @@ public class WorkspaceController extends BaseController implements IWorkspaceCon
 
     @Override
     public void deleteWorkspace(UUID workspaceId) {
-        workspaceService.deleteWorkspace(workspaceId);
+        workspaceService.deleteWorkspace(workspaceId, getCurrentUser());
     }
 
     @Override
@@ -56,5 +59,26 @@ public class WorkspaceController extends BaseController implements IWorkspaceCon
         UserDetails currentUser = getCurrentUser();
         workspaceService.leaveWorkspace(workspaceId, currentUser);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public WorkspaceInvitationDto createInvitation(UUID workspaceId, InvitationCreateRequest request) {
+        UserDetails currentUser = getCurrentUser();
+        return workspaceService.createInvitation(workspaceId, request, currentUser);
+    }
+
+    @Override
+    public Page<WorkspaceInvitationDto> getInvitations(UUID workspaceId, PageRequestCustom pageRequest) {
+        return workspaceService.getInvitations(workspaceId, pageRequest, getCurrentUser());
+    }
+
+    @Override
+    public ResponseEntity<Void> deleteInvitation(UUID workspaceId, UUID id) {
+        return workspaceService.deleteInvitation(workspaceId, id, getCurrentUser());
+    }
+
+    @Override
+    public WorkspaceInvitationDto acceptInvitation(AcceptInvitationRequest request) {
+        return workspaceService.acceptInvitation(request, getCurrentUser());
     }
 }
