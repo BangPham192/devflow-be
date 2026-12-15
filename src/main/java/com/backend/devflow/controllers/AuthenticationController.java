@@ -74,7 +74,7 @@ public class AuthenticationController extends BaseController implements IAuthent
             // add logic validate token from redis
             String refreshTokenFromRedis = refreshTokenDao.getRefreshTokenByUsername(userName);
             if (refreshTokenFromRedis == null || !refreshTokenFromRedis.equals(request.getRefreshToken())) {
-                ExceptionHelper.UNAUTHORIZED.throwCustomException("Refresh token is required", null);
+                ExceptionHelper.UNAUTHORIZED.throwCustomException("Refresh token invalid", null);
             }
             User user = userService.getUserByEmail(userName);
             if (user == null) {

@@ -1,7 +1,10 @@
 package com.backend.devflow.mapper;
 
 import com.backend.devflow.dtos.WorkspaceDto;
+import com.backend.devflow.dtos.WorkspaceInvitationDto;
 import com.backend.devflow.models.Workspace;
+import com.backend.devflow.models.WorkspaceInvitation;
+import com.backend.devflow.request.InvitationCreateRequest;
 import com.backend.devflow.request.WorkspaceCreateRequest;
 import com.backend.devflow.request.WorkspaceUpdateRequest;
 import org.mapstruct.Mapper;
@@ -31,4 +34,12 @@ public interface WorkspaceMapper {
     @Mapping(target = "ownerId", ignore = true)
     @Mapping(target = "status", ignore = true)
     Workspace update(@MappingTarget Workspace workspace, WorkspaceUpdateRequest workspaceUpdateRequest);
+
+    @Mapping(target = "id", source = "publicId")
+    @Mapping(target = "invitationStatus", source = "status")
+    @Mapping(target = "createdDate", source = "createdAt")
+    WorkspaceInvitationDto toDto(WorkspaceInvitation workspaceInvitation);
+
+    @Mapping(target = "publicId", expression = "java(UUID.randomUUID())")
+    WorkspaceInvitation toEntity(InvitationCreateRequest invitation);
 }

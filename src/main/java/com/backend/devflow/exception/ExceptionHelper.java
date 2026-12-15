@@ -13,7 +13,11 @@ public enum ExceptionHelper {
     @Description("Required Parameters: N/A")
     FORBIDDEN(),
     @Description("Required Parameters: N/A")
-    NOT_FOUND();
+    NOT_FOUND(),
+    @Description("Required Parameters: N/A")
+    CONFLICT(),
+    @Description("Required Parameters: N/A")
+    UNPROCESSABLE_ENTITY();
 
     public final BaseException throwException(Throwable cause, String... args) {
         return throwCustomException(this.name(), cause, args);
