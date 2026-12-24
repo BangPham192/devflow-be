@@ -1,5 +1,6 @@
 package com.backend.devflow.services;
 
+import com.backend.devflow.ConfigReader;
 import com.backend.devflow.dtos.WorkspaceDto;
 import com.backend.devflow.dtos.WorkspaceInvitationDto;
 import com.backend.devflow.exception.ExceptionHelper;
@@ -14,6 +15,8 @@ import com.backend.devflow.request.AcceptInvitationRequest;
 import com.backend.devflow.request.InvitationCreateRequest;
 import com.backend.devflow.request.WorkspaceCreateRequest;
 import com.backend.devflow.request.WorkspaceUpdateRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -33,12 +36,15 @@ import java.util.*;
 
 @Service
 public class WorkspaceService {
+    private static final Logger LOG = LoggerFactory.getLogger(WorkspaceService.class);
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMemberRepository workspaceMemberRepository;
     private final UserRepository userRepository;
     private final WorkspaceMapper workspaceMapper;
     private final WorkspaceInvitationRepository invitationRepository;
     private final WorkspaceAccessPolicy workspaceAccessPolicy;
+    private final ConfigReader configReader;
+    private final IssueService issueService;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int INVITATION_TTL_DAYS = 7;
 
@@ -48,19 +54,23 @@ public class WorkspaceService {
                             UserRepository userRepository,
                             WorkspaceMapper workspaceMapper,
                             WorkspaceInvitationRepository invitationRepository,
-                            WorkspaceAccessPolicy workspaceAccessPolicy) {
+                            WorkspaceAccessPolicy workspaceAccessPolicy,
+                            ConfigReader configReader,
+                            IssueService issueService) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
         this.userRepository = userRepository;
         this.workspaceMapper = workspaceMapper;
         this.invitationRepository = invitationRepository;
         this.workspaceAccessPolicy = workspaceAccessPolicy;
+        this.configReader = configReader;
+        this.issueService = issueService;
     }
 
-    public Page<WorkspaceDto> getAllWorkspaces(PageRequestCustom pageRequest) {
+    public Page<WorkspaceDto> getAllWorkspaces(PageRequestCustom pageRequest, UserDetails currentUser) {
         PageRequest page = PageRequest.of(pageRequest.getPage(), pageRequest.getPageSize(), Sort.by(Sort.Direction.ASC, "createdAt"));
 
-        Page<Workspace> workspacesPage = workspaceRepository.findAllByStatus(WorkspaceStatus.OPEN, page);
+        Page<Workspace> workspacesPage = workspaceRepository.findAllByMemberEmail(currentUser.getUsername(), page);
         if (workspacesPage.getTotalElements() == 0) {
             return new PageImpl<>(new ArrayList<>());
         }
@@ -130,6 +140,7 @@ public class WorkspaceService {
             ExceptionHelper.BAD_REQUEST.throwCustomException("Workspace owner cannot leave the workspace. " +
                 "Transfer ownership first.", null);
         }
+        issueService.unassignInWorkspace(workspace.getId(), actor.getId());
         workspaceMemberRepository.delete(actorMember);
     }
 
@@ -152,13 +163,27 @@ public class WorkspaceService {
         // create invitation
         String token = generateToken();
         WorkspaceInvitation invitation = workspaceMapper.toEntity(request);
+        invitation.setEmail(email);
         invitation.setInviter(inviter);
         invitation.setWorkspace(workspace);
         invitation.setExpiresAt(LocalDateTime.now().plusDays(INVITATION_TTL_DAYS));
         invitation.setStatus(WorkspaceInvitationStatus.PENDING);
         invitation.setTokenHash(hashToken(token));
         invitationRepository.save(invitation);
+        logInvitationLink(invitation, token);
         return workspaceMapper.toDto(invitation);
+    }
+
+    /**
+     * Local-development stand-in for e-mail delivery. The link carries the raw token, so
+     * {@code app.invitation.log-link} must stay off wherever logs are shared.
+     * The token is in the URL fragment, which browsers do not send to the web server.
+     */
+    private void logInvitationLink(WorkspaceInvitation invitation, String token) {
+        if (configReader.isLogInvitationLink()) {
+            LOG.info("Invitation link for {}: {}/invitations/accept#token={}",
+                invitation.getEmail(), configReader.getFrontendUrl(), token);
+        }
     }
 
     private void ensureCanBeInvited(Workspace workspace, String email) {
@@ -213,7 +238,7 @@ public class WorkspaceService {
             .orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("Workspace not found", null));
 
         if (actor.getRoleName() != WorkspaceRole.OWNER &&  actor.getRoleName() != WorkspaceRole.ADMIN) {
-            throw ExceptionHelper.BAD_REQUEST.throwCustomException("Only owner or admin can see pending invite", null);
+            throw ExceptionHelper.FORBIDDEN.throwCustomException("Only owner or admin can see pending invite", null);
         }
 
         PageRequest page = PageRequest.of(pageRequest.getPage(), pageRequest.getPageSize(), Sort.by(Sort.Direction.ASC, "createdAt"));
@@ -248,7 +273,7 @@ public class WorkspaceService {
         if (user == null) {
             throw ExceptionHelper.UNAUTHORIZED.throwCustomException("User not found", null);
         }
-        WorkspaceInvitation invitation = invitationRepository.findByTokenHash(request.getToken())
+        WorkspaceInvitation invitation = invitationRepository.findByTokenHash(hashToken(request.getToken()))
             .orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("Invitation not found", null));
 
         if (!invitation.getEmail().equalsIgnoreCase(user.getEmail())) {
@@ -259,7 +284,7 @@ public class WorkspaceService {
             throw ExceptionHelper.CONFLICT.throwCustomException("Invitation is no longer pending", null);
         }
 
-        if (invitation.getExpiresAt().isAfter(LocalDateTime.now())) {
+        if (invitation.getExpiresAt().isBefore(LocalDateTime.now())) {
             throw ExceptionHelper.UNPROCESSABLE_ENTITY.throwCustomException("Invitation is expired", null);
         }
 

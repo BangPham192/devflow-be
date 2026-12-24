@@ -26,17 +26,20 @@ public class WorkspaceMemberService {
     private final UserRepository userRepository;
     private final WorkspaceMemberMapper workspaceMemberMapper;
     private final WorkspaceAccessPolicy workspaceAccessPolicy;
+    private final IssueService issueService;
 
     public WorkspaceMemberService(WorkspaceMemberRepository workspaceMemberRepository,
                                   WorkspaceRepository workspaceRepository,
                                   UserRepository userRepository,
                                   WorkspaceMemberMapper workspaceMemberMapper,
-                                  WorkspaceAccessPolicy workspaceAccessPolicy) {
+                                  WorkspaceAccessPolicy workspaceAccessPolicy,
+                                  IssueService issueService) {
         this.workspaceMemberRepository = workspaceMemberRepository;
         this.workspaceRepository = workspaceRepository;
         this.userRepository = userRepository;
         this.workspaceMemberMapper = workspaceMemberMapper;
         this.workspaceAccessPolicy = workspaceAccessPolicy;
+        this.issueService = issueService;
     }
 
     public List<WorkspaceMemberDto> getMembers(UUID workspaceId, UserDetails currentUser) {
@@ -100,7 +103,6 @@ public class WorkspaceMemberService {
             .orElseThrow(() -> ExceptionHelper.NOT_FOUND.throwCustomException("target member not found", null));
         validateRemoveMember(actorMember, targetMember);
         removeMemberData(targetMember);
-        workspaceMemberRepository.save(targetMember);
     }
 
     private void validateRemoveMember(WorkspaceMember actorMember, WorkspaceMember targetMember) {
@@ -128,6 +130,7 @@ public class WorkspaceMemberService {
     }
 
     private void removeMemberData(WorkspaceMember targetMember) {
+        issueService.unassignInWorkspace(targetMember.getWorkspace().getId(), targetMember.getUser().getId());
         workspaceMemberRepository.delete(targetMember);
     }
 }

@@ -29,7 +29,8 @@ public class WorkspaceController extends BaseController implements IWorkspaceCon
 
     @Override
     public Page<WorkspaceDto> getAllWorkspaces(PageRequestCustom pageRequest) {
-        return workspaceService.getAllWorkspaces(pageRequest);
+        UserDetails currentUser = getCurrentUser();
+        return workspaceService.getAllWorkspaces(pageRequest, currentUser);
     }
 
     @Override
