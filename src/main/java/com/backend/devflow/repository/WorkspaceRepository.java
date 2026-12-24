@@ -19,4 +19,13 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("SELECT w FROM Workspace w WHERE w.status = :status")
     Page<Workspace> findAllByStatus(@Param("status") WorkspaceStatus status, Pageable pageable);
 
+    @Query("""
+           SELECT w FROM Workspace w
+                WHERE EXISTS (
+                     SELECT 1 FROM WorkspaceMember m
+                          WHERE m.workspace = w AND m.user.email = :email
+                     )
+        """)
+    Page<Workspace> findAllByMemberEmail(@Param("email") String email, Pageable pageable);
+
 }

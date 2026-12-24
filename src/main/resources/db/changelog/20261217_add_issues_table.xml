@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<databaseChangeLog
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+
+    <changeSet id="20261217_add_issues_table" author="bang.pham">
+        <createTable tableName="issues">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true"/>
+            </column>
+            <column name="public_id" type="binary(16)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="project_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="varchar(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="text"/>
+            <column name="type" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="priority" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="assignee_id" type="bigint"/>
+            <column name="reporter_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="datetime"/>
+            <column name="updated_at" type="datetime"/>
+            <column name="deleted_at" type="datetime"/>
+        </createTable>
+        <modifySql dbms="mysql">
+            <append value="engine innodb"/>
+        </modifySql>
+    </changeSet>
+
+    <changeSet id="20261217_add_issues_table_indexes" author="bang.pham">
+        <!-- serves: list a project's issues, filtered by status or assignee -->
+        <createIndex tableName="issues" indexName="idx_issues_project_id_status">
+            <column name="project_id"/>
+            <column name="status"/>
+        </createIndex>
+        <createIndex tableName="issues" indexName="idx_issues_project_id_assignee_id">
+            <column name="project_id"/>
+            <column name="assignee_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>
