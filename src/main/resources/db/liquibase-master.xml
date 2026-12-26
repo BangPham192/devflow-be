@@ -21,4 +21,6 @@ xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
          relativeToChangelogFile="true"/>
     <include file="changelog/20261217_add_issue_comments_table.xml"
          relativeToChangelogFile="true"/>
+    <include file="changelog/20261224_add_done_at_column_in_to_issues_table.xml"
+         relativeToChangelogFile="true"/>
 </databaseChangeLog>
