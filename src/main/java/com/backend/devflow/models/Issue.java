@@ -46,4 +46,6 @@ public class Issue extends BaseEntity {
 
     /** Set on soft delete; deleted issues are never returned. */
     private LocalDateTime deletedAt;
+
+    private LocalDateTime doneAt;
 }

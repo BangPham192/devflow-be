@@ -10,6 +10,7 @@ import com.backend.devflow.repository.UserRepository;
 import com.backend.devflow.repository.WorkspaceMemberRepository;
 import com.backend.devflow.request.IssueAssigneeRequest;
 import com.backend.devflow.request.IssueCreateRequest;
+import com.backend.devflow.request.IssueStatusRequest;
 import com.backend.devflow.request.IssueUpdateRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -275,5 +277,56 @@ class IssueServiceTest {
         issueService.unassignInWorkspace(3L, 10L);
 
         verify(issueRepository, never()).findAllByAssigneeIdAndProjectIdIn(any(), any());
+    }
+
+    private void changeStatus(Issue issue, IssueStatus status) {
+        when(issueRepository.saveAndFlush(issue)).thenReturn(issue);
+        issueService.changeStatus(workspaceId, projectId, issueId, new IssueStatusRequest(status), currentUser);
+    }
+
+    @Test
+    void changeStatus_toDone_recordsWhenItWasCompleted() {
+        Issue issue = existingIssue(10L);
+        issue.setStatus(IssueStatus.IN_REVIEW);
+        LocalDateTime before = LocalDateTime.now();
+
+        changeStatus(issue, IssueStatus.DONE);
+
+        assertThat(issue.getStatus()).isEqualTo(IssueStatus.DONE);
+        assertThat(issue.getDoneAt()).isBetween(before, LocalDateTime.now());
+    }
+
+    @Test
+    void changeStatus_toDoneAgain_keepsTheOriginalCompletionTime() {
+        Issue issue = existingIssue(10L);
+        LocalDateTime completedEarlier = LocalDateTime.now().minusDays(3);
+        issue.setStatus(IssueStatus.DONE);
+        issue.setDoneAt(completedEarlier);
+
+        changeStatus(issue, IssueStatus.DONE);
+
+        assertThat(issue.getDoneAt()).isEqualTo(completedEarlier);
+    }
+
+    @Test
+    void changeStatus_awayFromDone_clearsTheCompletionTime() {
+        Issue issue = existingIssue(10L);
+        issue.setStatus(IssueStatus.DONE);
+        issue.setDoneAt(LocalDateTime.now().minusDays(1));
+
+        changeStatus(issue, IssueStatus.IN_PROGRESS);
+
+        assertThat(issue.getStatus()).isEqualTo(IssueStatus.IN_PROGRESS);
+        assertThat(issue.getDoneAt()).isNull();
+    }
+
+    @Test
+    void changeStatus_betweenOpenStatuses_leavesNoCompletionTime() {
+        Issue issue = existingIssue(10L);
+        issue.setStatus(IssueStatus.TODO);
+
+        changeStatus(issue, IssueStatus.IN_PROGRESS);
+
+        assertThat(issue.getDoneAt()).isNull();
     }
 }

@@ -134,6 +134,13 @@ public class IssueService {
                                  UserDetails currentUser) {
         Issue issue = requireEditableIssue(projectId, issueId, requireWriter(workspaceId, currentUser));
         issue.setStatus(request.getStatus());
+        if (IssueStatus.DONE == request.getStatus()) {
+            if (issue.getDoneAt() == null) {
+                issue.setDoneAt(LocalDateTime.now());
+            }
+        } else {
+            issue.setDoneAt(null);
+        }
         return save(issue);
     }
 

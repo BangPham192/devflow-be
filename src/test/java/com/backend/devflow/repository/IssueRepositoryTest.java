@@ -91,4 +91,47 @@ class IssueRepositoryTest {
                 .extracting(Issue::getTitle)
                 .containsExactlyInAnyOrder("alice todo", "alice done", "deleted");
     }
+
+    @Test
+    void countByProjectAndStatus_groupsAndSkipsDeleted() {
+        var rows = issueRepository.countByProjectAndStatus(java.util.List.of(PROJECT_ID));
+
+        assertThat(rows).extracting(r -> r.status() + ":" + r.issueCount())
+                .containsExactlyInAnyOrder("TODO:2", "DONE:1");
+        assertThat(rows).allSatisfy(r -> assertThat(r.projectId()).isEqualTo(PROJECT_ID));
+    }
+
+    @Test
+    void countByAssigneeAndStatus_ignoresUnassignedAndDeleted() {
+        var rows = issueRepository.countByAssigneeAndStatus(java.util.List.of(PROJECT_ID));
+
+        assertThat(rows).extracting(r -> r.userId() + ":" + r.status() + ":" + r.issueCount())
+                .containsExactlyInAnyOrder(alice.getId() + ":TODO:1", alice.getId() + ":DONE:1");
+    }
+
+    @Test
+    void findDoneAtSince_returnsOnlyRecentNonDeletedDoneDates() {
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        saveDone("recent", now.minusDays(1), false);
+        saveDone("old", now.minusDays(30), false);
+        saveDone("recent but deleted", now.minusDays(1), true);
+
+        var result = issueRepository.findDoneAtSince(java.util.List.of(PROJECT_ID), now.minusDays(14));
+
+        assertThat(result).containsExactly(now.minusDays(1));
+    }
+
+    private void saveDone(String title, LocalDateTime doneAt, boolean deleted) {
+        Issue issue = new Issue();
+        issue.setPublicId(UUID.randomUUID());
+        issue.setProjectId(PROJECT_ID);
+        issue.setTitle(title);
+        issue.setType(IssueType.TASK);
+        issue.setPriority(IssuePriority.LOW);
+        issue.setStatus(IssueStatus.DONE);
+        issue.setReporter(alice);
+        issue.setDoneAt(doneAt);
+        issue.setDeletedAt(deleted ? LocalDateTime.now() : null);
+        issueRepository.save(issue);
+    }
 }
